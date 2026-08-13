@@ -1,5 +1,10 @@
 # ford-vehicle-assessment
 Machine Learning-based Ford vehicle price prediction and assessment application built with Python, Scikit-learn, Pandas and Streamlit.
+
+## 🌐 Live Demo
+
+🚀 **Try the deployed application:**  
+https://fordcarpriceprediction-8acvjqsj8ywpra3gfcdbds.streamlit.app/
 # 🚗 Ford Vehicle Price Prediction & Assessment
 
 A Machine Learning-based web application for predicting the estimated market value of Ford vehicles using historical vehicle data.
