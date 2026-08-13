@@ -1,706 +1,538 @@
 import streamlit as st
 import pandas as pd
-import numpy as np
 import joblib
-import plotly.express as px
-import plotly.graph_objects as go
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+import uuid
 
-# ====================================================
+
+# =========================================================
 # PAGE CONFIG
-# ====================================================
+# =========================================================
 
 st.set_page_config(
-    page_title="Ford Car Price Prediction",
+    page_title="Ford Vehicle Assessment",
     page_icon="🚗",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    layout="wide"
 )
 
-# ====================================================
-# LOAD FILES
-# ====================================================
 
-@st.cache_resource
-def load_files():
+# =========================================================
+# LOAD MODEL
+# =========================================================
 
-    model = joblib.load("linear_regression_model.pkl")
+try:
+    model_data = joblib.load("model.joblib")
+    model = model_data["model"]
 
-    try:
-        scaler = joblib.load("scaler.pkl")
-    except:
-        scaler = None
-
-    feature_columns = joblib.load("feature_columns.pkl")
-    categories = joblib.load("categories.pkl")
-
-    try:
-        df = joblib.load("dataset.pkl")
-    except:
-        df = pd.read_csv("ford.csv")
-
-    return model, scaler, feature_columns, categories, df
+except Exception as e:
+    st.error("Unable to load model.joblib")
+    st.exception(e)
+    st.stop()
 
 
-model, scaler, feature_columns, categories, df = load_files()
+# =========================================================
+# LOAD DATASET
+# =========================================================
 
-# ====================================================
-# CSS
-# ====================================================
+try:
+    df_original = pd.read_csv("ford.csv")
 
-st.markdown("""
-<style>
+except Exception as e:
+    st.error("Unable to load ford.csv")
+    st.exception(e)
+    st.stop()
 
-.main{
-    background:#f7f9fc;
-}
 
-section[data-testid="stSidebar"]{
-    background:#0f172a;
-}
+# =========================================================
+# PREPARE LABEL ENCODING
+# =========================================================
 
-section[data-testid="stSidebar"] *{
-    color:white;
-}
+df = df_original.copy()
 
-.hero{
-    background:linear-gradient(90deg,#2563eb,#06b6d4);
-    color:white;
-    padding:35px;
-    border-radius:15px;
-    text-align:center;
-    margin-bottom:20px;
-}
+categorical_columns = [
+    "model",
+    "transmission",
+    "fuelType"
+]
 
-.card{
-    background:white;
-    padding:20px;
-    border-radius:15px;
-    box-shadow:0px 5px 20px rgba(0,0,0,.15);
-}
+encoders = {}
 
-.footer{
-    text-align:center;
-    color:gray;
-    padding:20px;
-}
+for column in categorical_columns:
 
-</style>
-""", unsafe_allow_html=True)
+    encoder = LabelEncoder()
 
-# ====================================================
+    df[column] = encoder.fit_transform(df[column])
+
+    encoders[column] = encoder
+
+
+# =========================================================
+# FEATURES
+# =========================================================
+
+feature_columns = [
+    "year",
+    "mileage",
+    "tax",
+    "mpg",
+    "engineSize",
+    "model",
+    "transmission",
+    "fuelType"
+]
+
+
+# =========================================================
+# SCALER
+# =========================================================
+
+scaler = StandardScaler()
+
+scaler.fit(df[feature_columns])
+
+
+# =========================================================
 # SIDEBAR
-# ====================================================
+# =========================================================
 
-st.sidebar.image(
-    "https://img.icons8.com/color/480/car.png",
-    width=120
-)
+with st.sidebar:
 
-st.sidebar.title("Ford ML Dashboard")
+    st.title("🚗 FORD")
 
-page = st.sidebar.radio(
-    "Navigation",
-    [
-        "🏠 Home",
-        "📊 Dashboard",
-        "📂 Upload Dataset",
-        "💰 Prediction",
-        "📈 EDA",
-        "📉 Model Performance",
-        "📄 About"
-    ]
-)
-
-# ====================================================
-# HOME
-# ====================================================
-
-if page == "🏠 Home":
-
-    st.markdown("""
-    <div class='hero'>
-    <h1>🚗 Ford Car Price Prediction</h1>
-    <h3>Machine Learning using Linear Regression</h3>
-    </div>
-    """, unsafe_allow_html=True)
-
-    c1,c2,c3,c4 = st.columns(4)
-
-    c1.metric("Dataset Rows",len(df))
-    c2.metric("Columns",len(df.columns))
-    c3.metric("Algorithm","Linear Regression")
-    c4.metric("Target","Price")
+    st.caption("Vehicle Assessment Portal")
 
     st.divider()
 
-    left,right = st.columns([2,1])
-
-    with left:
-
-        st.subheader("Project Overview")
-
-        st.write("""
-This application predicts the selling price of Ford cars.
-
-Pipeline used:
-
-- Data Cleaning
-- Feature Engineering
-- One-Hot Encoding
-- Feature Scaling
-- Linear Regression
-- Price Prediction
-""")
-
-    with right:
-
-        st.success("✔ Model Loaded")
-        st.success("✔ Dataset Loaded")
-        st.success("✔ Ready For Prediction")
-
-    st.divider()
-
-    st.subheader("Dataset Preview")
-
-    st.dataframe(df.head(10),use_container_width=True)
-
-# ====================================================
-# DASHBOARD
-# ====================================================
-
-elif page=="📊 Dashboard":
-
-    st.title("📊 Dashboard")
-
-    c1,c2,c3,c4 = st.columns(4)
-
-    c1.metric("Cars",len(df))
-    c2.metric("Average Price",f"£{df['price'].mean():,.0f}")
-    c3.metric("Average Mileage",f"{df['mileage'].mean():,.0f}")
-    c4.metric("Average MPG",f"{df['mpg'].mean():.1f}")
-
-    st.divider()
-
-    col1,col2 = st.columns(2)
-
-    with col1:
-
-        fig = px.histogram(
-            df,
-            x="price",
-            nbins=40,
-            title="Price Distribution"
-        )
-
-        st.plotly_chart(fig,use_container_width=True)
-
-    with col2:
-
-        fig = px.scatter(
-            df,
-            x="mileage",
-            y="price",
-            color="fuelType",
-            title="Mileage vs Price"
-        )
-
-        st.plotly_chart(fig,use_container_width=True)
-
-    st.divider()
-
-    col1,col2 = st.columns(2)
-
-    with col1:
-
-        fig = px.bar(
-            df.groupby("fuelType")["price"].mean().reset_index(),
-            x="fuelType",
-            y="price",
-            color="fuelType",
-            title="Average Price by Fuel Type"
-        )
-
-        st.plotly_chart(fig,use_container_width=True)
-
-    with col2:
-
-        fig = px.box(
-            df,
-            x="transmission",
-            y="price",
-            color="transmission",
-            title="Transmission vs Price"
-        )
-
-        st.plotly_chart(fig,use_container_width=True)
-
-# ====================================================
-# UPLOAD DATASET
-# ====================================================
-
-elif page == "📂 Upload Dataset":
-
-    st.title("📂 Upload Dataset")
-
-    uploaded_file = st.file_uploader(
-        "Upload CSV File",
-        type=["csv"]
-    )
-
-    if uploaded_file is not None:
-
-        upload_df = pd.read_csv(uploaded_file)
-
-        st.success("Dataset Uploaded Successfully")
-
-        st.subheader("Preview")
-
-        st.dataframe(
-            upload_df.head(),
-            use_container_width=True
-        )
-
-        c1,c2,c3 = st.columns(3)
-
-        c1.metric("Rows", upload_df.shape[0])
-        c2.metric("Columns", upload_df.shape[1])
-        c3.metric("Missing Values",
-                  int(upload_df.isnull().sum().sum()))
-
-        st.subheader("Column Names")
-
-        st.write(upload_df.columns.tolist())
-
-    else:
-
-        st.info("Upload any CSV dataset to preview it.")
-
-# ====================================================
-# PREDICTION
-# ====================================================
-
-elif page == "💰 Prediction":
-
-    st.title("🚗 Ford Price Prediction")
-
-    col1,col2 = st.columns(2)
-
-    with col1:
-
-        model_name = st.selectbox(
-            "Model",
-            categories["model"]
-        )
-
-        year = st.number_input(
-            "Year",
-            1996,
-            2025,
-            2019
-        )
-
-        transmission = st.selectbox(
-            "Transmission",
-            categories["transmission"]
-        )
-
-        mileage = st.number_input(
-            "Mileage",
-            0,
-            300000,
-            25000
-        )
-
-    with col2:
-
-        fuel = st.selectbox(
-            "Fuel Type",
-            categories["fuelType"]
-        )
-
-        tax = st.number_input(
-            "Tax",
-            0,
-            600,
-            145
-        )
-
-        mpg = st.number_input(
-            "MPG",
-            0.0,
-            120.0,
-            55.0
-        )
-
-        engine = st.number_input(
-            "Engine Size",
-            0.8,
-            6.0,
-            1.5
-        )
-
-    if st.button("Predict Price"):
-
-        sample = pd.DataFrame(
-            np.zeros((1, len(feature_columns))),
-            columns=feature_columns
-        )
-
-        numeric = {
-            "year": year,
-            "mileage": mileage,
-            "tax": tax,
-            "mpg": mpg,
-            "engineSize": engine
-        }
-
-        for col, val in numeric.items():
-            if col in sample.columns:
-                sample.loc[0, col] = val
-
-        model_feature = f"model_{model_name}"
-
-        if model_feature in sample.columns:
-            sample.loc[0, model_feature] = 1
-
-        transmission_feature = f"transmission_{transmission}"
-
-        if transmission_feature in sample.columns:
-            sample.loc[0, transmission_feature] = 1
-
-        fuel_feature = f"fuelType_{fuel}"
-
-        if fuel_feature in sample.columns:
-            sample.loc[0, fuel_feature] = 1
-
-        # Skip scaling because the uploaded scaler is incompatible
-
-        try:
-
-            prediction = float(model.predict(sample)[0])
-
-            st.success("Prediction Successful")
-
-            st.metric(
-                "Estimated Price",
-                f"£ {prediction:,.0f}"
-            )
-
-            st.balloons()
-
-        except Exception as e:
-
-            st.error("Prediction Failed")
-            st.exception(e)
-
-# ====================================================
-# EDA
-# ====================================================
-
-elif page == "📈 EDA":
-
-    st.title("📈 Exploratory Data Analysis")
-
-    option = st.selectbox(
-
-        "Choose Plot",
-
+    assessment_type = st.selectbox(
+        "Assessment Type",
         [
-
-            "Price Distribution",
-
-            "Fuel Type",
-
-            "Transmission",
-
-            "Top Models",
-
-            "Correlation Matrix"
-
+            "Vehicle Valuation",
+            "Insurance Review",
+            "Policy Renewal"
         ]
-
     )
 
-    if option == "Price Distribution":
-
-        fig = px.histogram(
-
-            df,
-
-            x="price",
-
-            nbins=40,
-
-            title="Price Distribution"
-
-        )
-
-        st.plotly_chart(
-
-            fig,
-
-            use_container_width=True
-
-        )
-
-    elif option == "Fuel Type":
-
-        fuel_df = df["fuelType"].value_counts().reset_index()
-
-        fuel_df.columns = ["Fuel","Count"]
-
-        fig = px.pie(
-
-            fuel_df,
-
-            names="Fuel",
-
-            values="Count"
-
-        )
-
-        st.plotly_chart(
-
-            fig,
-
-            use_container_width=True
-
-        )
-
-    elif option == "Transmission":
-
-        trans = df["transmission"].value_counts().reset_index()
-
-        trans.columns = ["Transmission","Count"]
-
-        fig = px.bar(
-
-            trans,
-
-            x="Transmission",
-
-            y="Count",
-
-            color="Transmission"
-
-        )
-
-        st.plotly_chart(
-
-            fig,
-
-            use_container_width=True
-
-        )
-
-    elif option == "Top Models":
-
-        top = df["model"].value_counts().head(10).reset_index()
-
-        top.columns = ["Model","Cars"]
-
-        fig = px.bar(
-
-            top,
-
-            x="Model",
-
-            y="Cars",
-
-            color="Cars"
-
-        )
-
-        st.plotly_chart(
-
-            fig,
-
-            use_container_width=True
-
-        )
-
-    elif option == "Correlation Matrix":
-
-        corr = df.select_dtypes(include=np.number).corr()
-
-        fig = px.imshow(
-
-            corr,
-
-            text_auto=True,
-
-            color_continuous_scale="Blues"
-
-        )
-
-        st.plotly_chart(
-
-            fig,
-
-            use_container_width=True
-
-        )
-# ====================================================
-# MODEL PERFORMANCE
-# ====================================================
-
-elif page == "📉 Model Performance":
-
-    st.title("📉 Model Performance")
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Algorithm", "Linear Regression")
-    c2.metric("Input Features", len(feature_columns))
-    c3.metric("Prediction", "Car Price")
-
     st.divider()
-
-    st.subheader("Machine Learning Pipeline")
-
-    st.markdown("""
-
-### Training Pipeline
-
-✔ Load Dataset
-
-✔ Data Cleaning
-
-✔ Handle Missing Values
-
-✔ Feature Engineering
-
-✔ One-Hot Encoding
-
-✔ Feature Scaling
-
-✔ Train-Test Split
-
-✔ Linear Regression Training
-
-✔ Prediction
-
-""")
 
     st.info(
-        "The exact MAE, RMSE and R² values should be taken from your Jupyter Notebook evaluation."
+        "Use this portal to estimate the market "
+        "value of a Ford vehicle using Machine Learning."
     )
 
     st.divider()
 
-    st.subheader("Advantages of Linear Regression")
+    st.caption("Machine Learning Assessment")
 
-    st.markdown("""
 
-- Fast Training
+# =========================================================
+# MAIN HEADER
+# =========================================================
 
-- Easy to Interpret
+st.title("🚗 Ford Vehicle Assessment")
 
-- Suitable for Continuous Prediction
+st.subheader(
+    "Vehicle Valuation & Insurance Assessment Portal"
+)
 
-- Good Baseline Model
+st.write(
+    "Enter customer and vehicle information to generate "
+    "an AI-powered vehicle valuation."
+)
 
-- Simple Deployment using Streamlit
+st.divider()
 
-""")
 
-# ====================================================
-# ABOUT
-# ====================================================
+# =========================================================
+# CUSTOMER INFORMATION
+# =========================================================
 
-elif page == "📄 About":
+st.header("👤 Customer Information")
 
-    st.title("📄 About Project")
+customer_col1, customer_col2, customer_col3 = st.columns(3)
 
-    st.subheader("Project Description")
+with customer_col1:
 
-    st.write("""
+    customer_name = st.text_input(
+        "Customer Name",
+        placeholder="Enter full name"
+    )
 
-This project predicts the selling price of Ford cars using Machine Learning.
+with customer_col2:
 
-The application accepts car specifications from the user and estimates
-the market value of the vehicle.
+    email = st.text_input(
+        "Email",
+        placeholder="customer@email.com"
+    )
 
-""")
+with customer_col3:
 
-    st.divider()
+    phone = st.text_input(
+        "Phone Number",
+        placeholder="+91 XXXXX XXXXX"
+    )
 
-    st.subheader("Dataset Information")
 
-    c1, c2 = st.columns(2)
+st.divider()
 
-    with c1:
 
-        st.metric("Rows", len(df))
-        st.metric("Columns", len(df.columns))
+# =========================================================
+# VEHICLE INFORMATION
+# =========================================================
 
-    with c2:
+st.header("🚘 Vehicle Information")
 
-        st.metric("Numeric Features",
-                  len(df.select_dtypes(include=np.number).columns))
+col1, col2, col3 = st.columns(3)
 
-        st.metric("Categorical Features",
-                  len(df.select_dtypes(exclude=np.number).columns))
+with col1:
 
-    st.divider()
+    car_model = st.selectbox(
+        "Ford Model",
+        sorted(df_original["model"].unique())
+    )
 
-    st.subheader("Dataset Columns")
+with col2:
 
-    st.write(df.columns.tolist())
+    year = st.number_input(
+        "Manufacturing Year",
+        min_value=int(df_original["year"].min()),
+        max_value=int(df_original["year"].max()),
+        value=2018,
+        step=1
+    )
 
-    st.divider()
+with col3:
 
-    st.subheader("Missing Values")
+    transmission = st.selectbox(
+        "Transmission",
+        sorted(df_original["transmission"].unique())
+    )
 
-    st.dataframe(
-        df.isnull().sum().reset_index().rename(
-            columns={
-                "index":"Column",
-                0:"Missing"
-            }
-        ),
-        use_container_width=True
+
+col4, col5, col6 = st.columns(3)
+
+with col4:
+
+    mileage = st.number_input(
+        "Mileage (miles)",
+        min_value=int(df_original["mileage"].min()),
+        max_value=int(df_original["mileage"].max()),
+        value=20000,
+        step=500
+    )
+
+with col5:
+
+    fuel_type = st.selectbox(
+        "Fuel Type",
+        sorted(df_original["fuelType"].unique())
+    )
+
+with col6:
+
+    engine_size = st.number_input(
+        "Engine Size",
+        min_value=float(df_original["engineSize"].min()),
+        max_value=float(df_original["engineSize"].max()),
+        value=1.2,
+        step=0.1
+    )
+
+
+col7, col8 = st.columns(2)
+
+with col7:
+
+    tax = st.number_input(
+        "Vehicle Tax",
+        min_value=int(df_original["tax"].min()),
+        max_value=int(df_original["tax"].max()),
+        value=150,
+        step=1
+    )
+
+with col8:
+
+    mpg = st.number_input(
+        "MPG",
+        min_value=float(df_original["mpg"].min()),
+        max_value=float(df_original["mpg"].max()),
+        value=50.0,
+        step=0.1
+    )
+
+
+st.divider()
+
+
+# =========================================================
+# INSURANCE INFORMATION
+# =========================================================
+
+st.header("🛡️ Insurance Information")
+
+insurance_col1, insurance_col2 = st.columns(2)
+
+with insurance_col1:
+
+    coverage = st.selectbox(
+        "Coverage Type",
+        [
+            "Comprehensive",
+            "Third Party",
+            "Collision Coverage"
+        ]
+    )
+
+with insurance_col2:
+
+    policy_duration = st.selectbox(
+        "Policy Duration",
+        [
+            "1 Year",
+            "2 Years",
+            "3 Years"
+        ]
+    )
+
+
+st.divider()
+
+
+# =========================================================
+# ASSESS BUTTON
+# =========================================================
+
+st.header("📊 Vehicle Assessment")
+
+if st.button(
+    "🔍 Assess Vehicle",
+    use_container_width=True
+):
+
+    # -----------------------------------------------------
+    # Encode categorical values
+    # -----------------------------------------------------
+
+    model_encoded = encoders["model"].transform(
+        [car_model]
+    )[0]
+
+    transmission_encoded = encoders["transmission"].transform(
+        [transmission]
+    )[0]
+
+    fuel_encoded = encoders["fuelType"].transform(
+        [fuel_type]
+    )[0]
+
+
+    # -----------------------------------------------------
+    # Create input dataframe
+    # -----------------------------------------------------
+
+    input_data = pd.DataFrame({
+
+        "year": [year],
+
+        "mileage": [mileage],
+
+        "tax": [tax],
+
+        "mpg": [mpg],
+
+        "engineSize": [engine_size],
+
+        "model": [model_encoded],
+
+        "transmission": [transmission_encoded],
+
+        "fuelType": [fuel_encoded]
+
+    })
+
+
+    # -----------------------------------------------------
+    # Scale input
+    # -----------------------------------------------------
+
+    input_scaled = scaler.transform(
+        input_data[feature_columns]
+    )
+
+
+    # -----------------------------------------------------
+    # Prediction
+    # -----------------------------------------------------
+
+    prediction = model.predict(input_scaled)[0]
+
+
+    # -----------------------------------------------------
+    # Assessment ID
+    # -----------------------------------------------------
+
+    assessment_id = (
+        "FORD-"
+        + str(uuid.uuid4())[:8].upper()
+    )
+
+
+    # =====================================================
+    # RESULT
+    # =====================================================
+
+    st.success(
+        "✅ Vehicle assessment completed successfully!"
     )
 
     st.divider()
 
-    st.subheader("Dataset Preview")
+    st.subheader("💰 Estimated Vehicle Value")
 
-    st.dataframe(
-        df.head(15),
-        use_container_width=True
-    )
+    result_col1, result_col2, result_col3 = st.columns(3)
+
+    with result_col1:
+
+        st.metric(
+            "Estimated Market Value",
+            f"£{prediction:,.2f}"
+        )
+
+    with result_col2:
+
+        st.metric(
+            "Vehicle",
+            car_model
+        )
+
+    with result_col3:
+
+        st.metric(
+            "Assessment ID",
+            assessment_id
+        )
+
 
     st.divider()
 
-    st.subheader("Summary Statistics")
 
-    st.dataframe(
-        df.describe(),
-        use_container_width=True
+    # =====================================================
+    # VEHICLE SUMMARY
+    # =====================================================
+
+    st.subheader("📋 Vehicle Summary")
+
+    summary1, summary2, summary3, summary4 = st.columns(4)
+
+    with summary1:
+
+        st.write("**Model**")
+        st.write(car_model)
+
+    with summary2:
+
+        st.write("**Year**")
+        st.write(year)
+
+    with summary3:
+
+        st.write("**Mileage**")
+        st.write(f"{mileage:,} miles")
+
+    with summary4:
+
+        st.write("**Fuel Type**")
+        st.write(fuel_type)
+
+
+    summary5, summary6, summary7, summary8 = st.columns(4)
+
+    with summary5:
+
+        st.write("**Transmission**")
+        st.write(transmission)
+
+    with summary6:
+
+        st.write("**Engine Size**")
+        st.write(engine_size)
+
+    with summary7:
+
+        st.write("**Tax**")
+        st.write(tax)
+
+    with summary8:
+
+        st.write("**MPG**")
+        st.write(mpg)
+
+
+    st.divider()
+
+
+    # =====================================================
+    # INSURANCE SUMMARY
+    # =====================================================
+
+    st.subheader("🛡️ Insurance Assessment")
+
+    insurance1, insurance2, insurance3 = st.columns(3)
+
+    with insurance1:
+
+        st.write("**Coverage Type**")
+        st.write(coverage)
+
+    with insurance2:
+
+        st.write("**Policy Duration**")
+        st.write(policy_duration)
+
+    with insurance3:
+
+        st.write("**Assessment Type**")
+        st.write(assessment_type)
+
+
+    st.info(
+        "The Machine Learning model estimates the vehicle's "
+        "market value from historical Ford vehicle data. "
+        "This value can support an insurance assessment but "
+        "is not an official insurance premium quotation."
     )
 
-# ====================================================
+
+    # =====================================================
+    # CUSTOMER SUMMARY
+    # =====================================================
+
+    st.divider()
+
+    st.subheader("👤 Customer Summary")
+
+    if customer_name:
+        st.write("**Customer:**", customer_name)
+
+    if email:
+        st.write("**Email:**", email)
+
+    if phone:
+        st.write("**Phone:**", phone)
+
+
+# =========================================================
 # FOOTER
-# ====================================================
+# =========================================================
 
-st.markdown("<br><br>", unsafe_allow_html=True)
+st.divider()
 
-st.markdown("""
-<hr>
+st.caption(
+    "Ford Vehicle Assessment Portal | "
+    "Machine Learning Based Vehicle Valuation"
+)
 
-<div style="text-align:center;">
-
-<h3>🚗 Ford Car Price Prediction</h3>
-
-Developed using
-
-<b>Python • Pandas • NumPy • Scikit-Learn • Plotly • Streamlit</b>
-
-<br><br>
-
-Created by <b>Rahul Sharma</b>
-
-</div>
-
-""", unsafe_allow_html=True)
+st.caption(
+    "Student Machine Learning Project • "
+    "Estimated values are generated by the trained ML model."
+)
